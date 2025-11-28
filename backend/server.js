@@ -5,6 +5,7 @@ const cors = require('cors');
 const path = require('path');
 const MessageModel = require('./models/message');
 const messageRoutes = require('./routes/messages');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const server = http.createServer(app);
@@ -27,6 +28,12 @@ app.use(express.static(path.join(__dirname, '../frontend')));
 
 // Rutas API
 app.use('/api/messages', messageRoutes(messageModel));
+app.use('/api/admin', adminRoutes(messageModel));
+
+// Ruta para administración
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, '../frontend/admin.html'));
+});
 
 // Ruta raíz - redirigir a index.html
 app.get('/', (req, res) => {

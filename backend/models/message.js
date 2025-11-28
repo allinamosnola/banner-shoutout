@@ -42,6 +42,43 @@ class MessageModel {
           this.createDefaultRooms();
         }
       });
+
+      // Crear tabla de mensajes predefinidos
+      const predefinedMessagesSql = `
+        CREATE TABLE IF NOT EXISTS predefined_messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          text TEXT NOT NULL,
+          display_order INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+      
+      this.db.run(predefinedMessagesSql, (err) => {
+        if (err) {
+          console.error('Error al crear la tabla de mensajes predefinidos:', err.message);
+        } else {
+          console.log('Tabla de mensajes predefinidos inicializada');
+          this.createDefaultPredefinedMessages();
+        }
+      });
+
+      // Crear tabla de configuración de admin
+      const adminConfigSql = `
+        CREATE TABLE IF NOT EXISTS admin_config (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          password_hash TEXT NOT NULL,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+      
+      this.db.run(adminConfigSql, (err) => {
+        if (err) {
+          console.error('Error al crear la tabla de configuración admin:', err.message);
+        } else {
+          console.log('Tabla de configuración admin inicializada');
+          this.initAdminConfig();
+        }
+      });
       
       // Verificar si la tabla messages existe y tiene la estructura antigua
       this.db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='messages'", [], (err, row) => {
@@ -169,6 +206,62 @@ class MessageModel {
     });
   }
 
+  createDefaultPredefinedMessages() {
+    const defaultMessages = [
+      'En junta',
+      'Disponible',
+      'En llamada',
+      'Fuera de oficina',
+      'Regreso en 5 min',
+      'No molestar'
+    ];
+    
+    // Verificar si ya existen mensajes predefinidos
+    this.db.get('SELECT COUNT(*) as count FROM predefined_messages', [], (err, row) => {
+      if (err) {
+        console.error('Error al verificar mensajes predefinidos:', err.message);
+        return;
+      }
+      
+      if (row.count === 0) {
+        // Insertar mensajes por defecto
+        defaultMessages.forEach((text, index) => {
+          this.db.run('INSERT INTO predefined_messages (text, display_order) VALUES (?, ?)', 
+            [text, index], (err) => {
+            if (err) {
+              console.error(`Error al crear mensaje predefinido ${text}:`, err.message);
+            }
+          });
+        });
+      }
+    });
+  }
+
+  initAdminConfig() {
+    // Verificar si ya existe configuración de admin
+    this.db.get('SELECT COUNT(*) as count FROM admin_config', [], (err, row) => {
+      if (err) {
+        console.error('Error al verificar configuración admin:', err.message);
+        return;
+      }
+      
+      if (row.count === 0) {
+        // Crear contraseña por defecto: "admin" (hash simple, en producción usar bcrypt)
+        const crypto = require('crypto');
+        const defaultPassword = 'admin';
+        const passwordHash = crypto.createHash('sha256').update(defaultPassword).digest('hex');
+        
+        this.db.run('INSERT INTO admin_config (password_hash) VALUES (?)', [passwordHash], (err) => {
+          if (err) {
+            console.error('Error al crear configuración admin:', err.message);
+          } else {
+            console.log('Configuración admin inicializada. Contraseña por defecto: admin');
+          }
+        });
+      }
+    });
+  }
+
   createMessage(text, roomId, fromRoomId, callback) {
     // Desactivar todos los mensajes anteriores para esta habitación destino
     this.db.run('UPDATE messages SET is_active = 0 WHERE room_id = ?', [roomId], (err) => {
@@ -255,6 +348,94 @@ class MessageModel {
         return callback(err);
       }
       callback(null, { id: this.lastID, name });
+    });
+  }
+
+  updateRoom(roomId, name, callback) {
+    const sql = 'UPDATE rooms SET name = ? WHERE id = ?';
+    this.db.run(sql, [name, roomId], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { id: roomId, name });
+    });
+  }
+
+  deleteRoom(roomId, callback) {
+    const sql = 'DELETE FROM rooms WHERE id = ?';
+    this.db.run(sql, [roomId], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null);
+    });
+  }
+
+  getAllPredefinedMessages(callback) {
+    const sql = 'SELECT * FROM predefined_messages ORDER BY display_order, id';
+    this.db.all(sql, [], (err, rows) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, rows || []);
+    });
+  }
+
+  createPredefinedMessage(text, displayOrder, callback) {
+    const sql = 'INSERT INTO predefined_messages (text, display_order) VALUES (?, ?)';
+    this.db.run(sql, [text, displayOrder || 0], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { id: this.lastID, text, display_order: displayOrder || 0 });
+    });
+  }
+
+  updatePredefinedMessage(messageId, text, displayOrder, callback) {
+    const sql = 'UPDATE predefined_messages SET text = ?, display_order = ? WHERE id = ?';
+    this.db.run(sql, [text, displayOrder, messageId], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { id: messageId, text, display_order: displayOrder });
+    });
+  }
+
+  deletePredefinedMessage(messageId, callback) {
+    const sql = 'DELETE FROM predefined_messages WHERE id = ?';
+    this.db.run(sql, [messageId], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null);
+    });
+  }
+
+  verifyAdminPassword(password, callback) {
+    const crypto = require('crypto');
+    const passwordHash = crypto.createHash('sha256').update(password).digest('hex');
+    
+    this.db.get('SELECT password_hash FROM admin_config ORDER BY id DESC LIMIT 1', [], (err, row) => {
+      if (err) {
+        return callback(err);
+      }
+      if (!row) {
+        return callback(null, false);
+      }
+      callback(null, row.password_hash === passwordHash);
+    });
+  }
+
+  updateAdminPassword(password, callback) {
+    const crypto = require('crypto');
+    const passwordHash = crypto.createHash('sha256').update(password).digest('hex');
+    
+    this.db.run('UPDATE admin_config SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = (SELECT id FROM admin_config ORDER BY id DESC LIMIT 1)', 
+      [passwordHash], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null);
     });
   }
 

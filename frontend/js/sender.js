@@ -40,6 +40,48 @@ function loadRooms() {
     });
 }
 
+// Cargar mensajes predefinidos
+function loadPredefinedMessages() {
+  fetch('/api/messages/predefined-messages')
+    .then(response => response.json())
+    .then(data => {
+      renderPredefinedMessages(data);
+    })
+    .catch(err => {
+      console.error('Error al cargar mensajes predefinidos:', err);
+    });
+}
+
+// Renderizar mensajes predefinidos
+function renderPredefinedMessages(messages) {
+  // Ordenar por display_order
+  const sortedMessages = messages.sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+  
+  // Limpiar contenedor
+  buttonsContainer.innerHTML = '';
+  
+  // Crear botones para cada mensaje predefinido
+  sortedMessages.forEach(message => {
+    const button = document.createElement('button');
+    button.className = 'message-btn';
+    button.setAttribute('data-message', message.text);
+    button.textContent = message.text;
+    
+    // Agregar event listener
+    button.addEventListener('click', () => {
+      sendMessage(message.text);
+      
+      // Feedback visual
+      button.classList.add('clicked');
+      setTimeout(() => {
+        button.classList.remove('clicked');
+      }, 200);
+    });
+    
+    buttonsContainer.appendChild(button);
+  });
+}
+
 function populateRoomSelects() {
   // Limpiar selects
   fromRoomSelect.innerHTML = '<option value="">Selecciona una habitación</option>';
@@ -88,6 +130,7 @@ socket.on('connect', () => {
   console.log('Conectado al servidor');
   updateConnectionStatus(true);
   loadRooms();
+  loadPredefinedMessages();
 });
 
 socket.on('disconnect', () => {
@@ -155,19 +198,7 @@ function sendMessage(text) {
   }
 }
 
-// Agregar event listeners a los botones predefinidos
-document.querySelectorAll('.message-btn').forEach(button => {
-  button.addEventListener('click', () => {
-    const message = button.getAttribute('data-message');
-    sendMessage(message);
-    
-    // Feedback visual
-    button.classList.add('clicked');
-    setTimeout(() => {
-      button.classList.remove('clicked');
-    }, 200);
-  });
-});
+// Los event listeners de los botones predefinidos se agregan en renderPredefinedMessages()
 
 // Enviar mensaje personalizado
 sendCustomBtn.addEventListener('click', () => {

@@ -12,22 +12,13 @@ module.exports = (messageModel) => {
     });
   });
 
-  // Crear nueva habitación
-  router.post('/rooms', (req, res) => {
-    const { name } = req.body;
-    
-    if (!name || typeof name !== 'string' || name.trim().length === 0) {
-      return res.status(400).json({ error: 'El nombre de la habitación es requerido' });
-    }
-
-    messageModel.createRoom(name.trim(), (err, room) => {
+  // Obtener mensajes predefinidos (público)
+  router.get('/predefined-messages', (req, res) => {
+    messageModel.getAllPredefinedMessages((err, messages) => {
       if (err) {
-        if (err.message && err.message.includes('UNIQUE')) {
-          return res.status(400).json({ error: 'Ya existe una habitación con ese nombre' });
-        }
-        return res.status(500).json({ error: 'Error al crear la habitación' });
+        return res.status(500).json({ error: 'Error al obtener los mensajes predefinidos' });
       }
-      res.status(201).json(room);
+      res.json(messages || []);
     });
   });
 
