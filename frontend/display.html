@@ -13,10 +13,15 @@
             <span class="status-text">Conectando...</span>
         </div>
         
-        <div class="message-display" id="messageDisplay">
-            <div class="message-content">
-                <p id="messageText">Esperando mensaje...</p>
-            </div>
+        <div class="room-selector-display">
+            <label for="displayRoomSelect">Ver mensajes de:</label>
+            <select id="displayRoomSelect" class="room-select-display">
+                <option value="all">Todas las habitaciones</option>
+            </select>
+        </div>
+
+        <div class="messages-container" id="messagesContainer">
+            <!-- Los mensajes se mostrarán aquí -->
         </div>
 
         <div class="display-footer">

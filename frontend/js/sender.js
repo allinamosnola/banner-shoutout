@@ -7,6 +7,11 @@ const statusText = statusIndicator.querySelector('.status-text');
 const buttonsContainer = document.getElementById('buttonsContainer');
 const customMessageInput = document.getElementById('customMessageInput');
 const sendCustomBtn = document.getElementById('sendCustomBtn');
+const fromRoomSelect = document.getElementById('fromRoomSelect');
+const toRoomSelect = document.getElementById('toRoomSelect');
+
+let currentFromRoomId = null;
+let rooms = [];
 
 // Actualizar estado de conexión
 function updateConnectionStatus(connected) {
@@ -21,10 +26,68 @@ function updateConnectionStatus(connected) {
   }
 }
 
+// Cargar habitaciones
+function loadRooms() {
+  fetch('/api/messages/rooms')
+    .then(response => response.json())
+    .then(data => {
+      rooms = data;
+      populateRoomSelects();
+    })
+    .catch(err => {
+      console.error('Error al cargar habitaciones:', err);
+      showNotification('Error al cargar habitaciones');
+    });
+}
+
+function populateRoomSelects() {
+  // Limpiar selects
+  fromRoomSelect.innerHTML = '<option value="">Selecciona una habitación</option>';
+  toRoomSelect.innerHTML = '<option value="">Selecciona una habitación</option>';
+  
+  // Agregar opción "Todas las habitaciones" al selector de destino
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = '📢 Todas las habitaciones';
+  allOption.style.fontWeight = 'bold';
+  toRoomSelect.appendChild(allOption);
+  
+  // Poblar ambos selects con las habitaciones
+  rooms.forEach(room => {
+    const option1 = document.createElement('option');
+    option1.value = room.id;
+    option1.textContent = room.name;
+    fromRoomSelect.appendChild(option1);
+    
+    const option2 = document.createElement('option');
+    option2.value = room.id;
+    option2.textContent = room.name;
+    toRoomSelect.appendChild(option2);
+  });
+  
+  // Seleccionar primera habitación por defecto si existe
+  if (rooms.length > 0) {
+    fromRoomSelect.value = rooms[0].id;
+    currentFromRoomId = parseInt(rooms[0].id);
+    socket.emit('join-room', { roomId: currentFromRoomId });
+  }
+}
+
+// Event listeners para cambios de habitación
+fromRoomSelect.addEventListener('change', (e) => {
+  const roomId = parseInt(e.target.value);
+  if (roomId && !isNaN(roomId)) {
+    currentFromRoomId = roomId;
+    socket.emit('join-room', { roomId: roomId });
+    showNotification(`Conectado a ${fromRoomSelect.options[fromRoomSelect.selectedIndex].text}`);
+  }
+});
+
 // Eventos de Socket.io
 socket.on('connect', () => {
   console.log('Conectado al servidor');
   updateConnectionStatus(true);
+  loadRooms();
 });
 
 socket.on('disconnect', () => {
@@ -43,6 +106,11 @@ socket.on('message', (data) => {
   showNotification(`Mensaje enviado: "${data.text}"`);
 });
 
+socket.on('message-sent-to-all', (data) => {
+  console.log('Mensaje enviado a todas las habitaciones:', data.text);
+  showNotification(`✅ Mensaje enviado a TODAS las habitaciones: "${data.text}"`);
+});
+
 // Función para enviar mensaje
 function sendMessage(text) {
   if (!text || text.trim().length === 0) {
@@ -55,7 +123,36 @@ function sendMessage(text) {
     return;
   }
 
-  socket.emit('send-message', { text: text.trim() });
+  const toRoomValue = toRoomSelect.value;
+  if (!toRoomValue) {
+    alert('Por favor selecciona una habitación destino');
+    return;
+  }
+
+  if (!currentFromRoomId) {
+    alert('Por favor selecciona tu habitación');
+    return;
+  }
+
+  // Verificar si se envía a todas las habitaciones
+  if (toRoomValue === 'all') {
+    socket.emit('send-message-to-all', { 
+      text: text.trim(),
+      from_room_id: currentFromRoomId
+    });
+  } else {
+    const toRoomId = parseInt(toRoomValue);
+    if (isNaN(toRoomId)) {
+      alert('Por favor selecciona una habitación destino válida');
+      return;
+    }
+    
+    socket.emit('send-message', { 
+      text: text.trim(),
+      room_id: toRoomId,
+      from_room_id: currentFromRoomId
+    });
+  }
 }
 
 // Agregar event listeners a los botones predefinidos

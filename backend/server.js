@@ -42,30 +42,185 @@ app.get('/display', (req, res) => {
 io.on('connection', (socket) => {
   console.log('Cliente conectado:', socket.id);
 
-  // Enviar mensaje activo actual al cliente que se conecta
-  messageModel.getActiveMessage((err, message) => {
-    if (!err && message) {
-      socket.emit('message', { text: message.text });
+  // Unirse a una habitación
+  socket.on('join-room', (data) => {
+    const { roomId } = data;
+    if (roomId) {
+      socket.join(`room-${roomId}`);
+      socket.currentRoom = roomId;
+      console.log(`Cliente ${socket.id} se unió a la habitación ${roomId}`);
+      
+      // Enviar mensaje activo actual de esta habitación
+      messageModel.getActiveMessage(roomId, (err, message) => {
+        if (!err && message) {
+          socket.emit('message', { 
+            text: message.text,
+            room_id: message.room_id,
+            from_room_id: message.from_room_id,
+            room_name: message.room_name,
+            from_room_name: message.from_room_name
+          });
+        }
+      });
+      
+      // Enviar todos los mensajes activos para que vea mensajes entre habitaciones
+      messageModel.getAllActiveMessages((err, messages) => {
+        if (!err && messages) {
+          socket.emit('all-active-messages', messages);
+        }
+      });
     }
   });
 
   // Escuchar nuevos mensajes
   socket.on('send-message', (data) => {
-    const { text } = data;
+    const { text, room_id, from_room_id } = data;
     
     if (!text || typeof text !== 'string' || text.trim().length === 0) {
       return socket.emit('error', { message: 'El texto del mensaje es requerido' });
     }
+    
+    if (!room_id || isNaN(parseInt(room_id))) {
+      return socket.emit('error', { message: 'El ID de habitación destino es requerido' });
+    }
+    
+    if (!from_room_id || isNaN(parseInt(from_room_id))) {
+      return socket.emit('error', { message: 'El ID de habitación origen es requerido' });
+    }
 
     // Guardar en base de datos
-    messageModel.createMessage(text.trim(), (err, message) => {
+    messageModel.createMessage(text.trim(), parseInt(room_id), parseInt(from_room_id), (err, message) => {
       if (err) {
         return socket.emit('error', { message: 'Error al guardar el mensaje' });
       }
 
-      // Emitir a todos los clientes conectados
-      io.emit('message', { text: message.text });
-      console.log(`Mensaje enviado: "${message.text}"`);
+      // Obtener información completa del mensaje desde la base de datos
+      messageModel.getActiveMessage(parseInt(room_id), (err, fullMessage) => {
+        if (err || !fullMessage) {
+          // Si no se puede obtener el mensaje completo, usar los datos básicos
+          messageModel.getAllRooms((err, rooms) => {
+            if (!err) {
+              const room = rooms.find(r => r.id === message.room_id);
+              const fromRoom = rooms.find(r => r.id === message.from_room_id);
+              
+              const messageData = {
+                text: message.text,
+                room_id: message.room_id,
+                from_room_id: message.from_room_id,
+                room_name: room ? room.name : null,
+                from_room_name: fromRoom ? fromRoom.name : null,
+                created_at: new Date().toISOString()
+              };
+
+              // Emitir a la habitación destino
+              io.to(`room-${room_id}`).emit('message', messageData);
+              
+              // Emitir a todas las habitaciones para que vean los mensajes entre sí
+              io.emit('room-message', messageData);
+              
+              console.log(`Mensaje de "${fromRoom ? fromRoom.name : from_room_id}" a "${room ? room.name : room_id}": "${message.text}"`);
+            }
+          });
+        } else {
+          // Usar el mensaje completo con toda la información
+          const messageData = {
+            text: fullMessage.text,
+            room_id: fullMessage.room_id,
+            from_room_id: fullMessage.from_room_id,
+            room_name: fullMessage.room_name,
+            from_room_name: fullMessage.from_room_name,
+            created_at: fullMessage.created_at
+          };
+
+          // Emitir a la habitación destino
+          io.to(`room-${room_id}`).emit('message', messageData);
+          
+          // Emitir a todas las habitaciones para que vean los mensajes entre sí
+          io.emit('room-message', messageData);
+          
+          console.log(`Mensaje de "${fullMessage.from_room_name || fullMessage.from_room_id}" a "${fullMessage.room_name || fullMessage.room_id}": "${fullMessage.text}"`);
+        }
+      });
+    });
+  });
+
+  // Escuchar mensajes a todas las habitaciones
+  socket.on('send-message-to-all', (data) => {
+    const { text, from_room_id } = data;
+    
+    if (!text || typeof text !== 'string' || text.trim().length === 0) {
+      return socket.emit('error', { message: 'El texto del mensaje es requerido' });
+    }
+    
+    if (!from_room_id || isNaN(parseInt(from_room_id))) {
+      return socket.emit('error', { message: 'El ID de habitación origen es requerido' });
+    }
+
+    // Obtener todas las habitaciones
+    messageModel.getAllRooms((err, rooms) => {
+      if (err || !rooms || rooms.length === 0) {
+        return socket.emit('error', { message: 'Error al obtener las habitaciones' });
+      }
+
+      const fromRoomId = parseInt(from_room_id);
+      const fromRoom = rooms.find(r => r.id === fromRoomId);
+      const allMessages = [];
+      let completed = 0;
+      let hasError = false;
+
+      // Crear mensaje para cada habitación
+      rooms.forEach((room) => {
+        messageModel.createMessage(text.trim(), room.id, fromRoomId, (err, message) => {
+          if (err) {
+            if (!hasError) {
+              hasError = true;
+              socket.emit('error', { message: 'Error al guardar algunos mensajes' });
+            }
+            return;
+          }
+
+          // Obtener información completa del mensaje
+          messageModel.getActiveMessage(room.id, (err, fullMessage) => {
+            if (!err && fullMessage) {
+              const messageData = {
+                text: fullMessage.text,
+                room_id: fullMessage.room_id,
+                from_room_id: fullMessage.from_room_id,
+                room_name: fullMessage.room_name,
+                from_room_name: fullMessage.from_room_name,
+                created_at: fullMessage.created_at
+              };
+
+              allMessages.push(messageData);
+
+              // Emitir a la habitación destino específica
+              io.to(`room-${room.id}`).emit('message', messageData);
+              
+              completed++;
+              
+              // Cuando todos los mensajes estén creados, emitir a todas las habitaciones
+              if (completed === rooms.length) {
+                // Emitir todos los mensajes a todas las habitaciones para que vean los mensajes entre sí
+                allMessages.forEach(msgData => {
+                  io.emit('room-message', msgData);
+                });
+                
+                // Confirmar al remitente que el mensaje se envió a todas las habitaciones
+                socket.emit('message-sent-to-all', { text: text.trim() });
+                
+                console.log(`Mensaje de "${fromRoom ? fromRoom.name : fromRoomId}" a TODAS las habitaciones: "${text.trim()}"`);
+              }
+            } else {
+              completed++;
+              if (completed === rooms.length && allMessages.length > 0) {
+                allMessages.forEach(msgData => {
+                  io.emit('room-message', msgData);
+                });
+              }
+            }
+          });
+        });
+      });
     });
   });
 
