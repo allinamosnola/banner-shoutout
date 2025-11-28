@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  app:
+#    image: allinamosnola/moon-one:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: banner-shoutout
+    command: ["node", "backend/server.js"]
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app/backend
+      - ./frontend:/app/frontend
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+    restart: unless-stopped
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  data:
+    driver: local
+

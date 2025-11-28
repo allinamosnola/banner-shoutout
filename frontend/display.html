@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Display de Mensajes</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="display-mode">
+    <div class="display-container">
+        <div class="status-indicator display-status" id="status">
+            <span class="status-dot"></span>
+            <span class="status-text">Conectando...</span>
+        </div>
+        
+        <div class="message-display" id="messageDisplay">
+            <div class="message-content">
+                <p id="messageText">Esperando mensaje...</p>
+            </div>
+        </div>
+
+        <div class="display-footer">
+            <p class="footer-text">Actualización en tiempo real</p>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="js/receiver.js"></script>
+</body>
+</html>
+

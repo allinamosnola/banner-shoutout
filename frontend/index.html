@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enviar Mensaje</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Enviar Mensaje</h1>
+            <p class="subtitle">Presiona un botón para enviar un mensaje</p>
+        </header>
+
+        <div class="status-indicator" id="status">
+            <span class="status-dot"></span>
+            <span class="status-text">Conectando...</span>
+        </div>
+
+        <div class="buttons-container" id="buttonsContainer">
+            <!-- Botones personalizables -->
+            <button class="message-btn" data-message="En junta">
+                En junta
+            </button>
+            <button class="message-btn" data-message="Disponible">
+                Disponible
+            </button>
+            <button class="message-btn" data-message="En llamada">
+                En llamada
+            </button>
+            <button class="message-btn" data-message="Fuera de oficina">
+                Fuera de oficina
+            </button>
+            <button class="message-btn" data-message="Regreso en 5 min">
+                Regreso en 5 min
+            </button>
+            <button class="message-btn" data-message="No molestar">
+                No molestar
+            </button>
+        </div>
+
+        <div class="custom-message">
+            <h2>Mensaje Personalizado</h2>
+            <div class="input-group">
+                <input 
+                    type="text" 
+                    id="customMessageInput" 
+                    placeholder="Escribe tu mensaje personalizado..."
+                    maxlength="100"
+                >
+                <button id="sendCustomBtn" class="send-btn">Enviar</button>
+            </div>
+        </div>
+
+        <div class="info-section">
+            <p class="info-text">
+                El mensaje se mostrará en todos los dispositivos conectados a 
+                <a href="/display" target="_blank">/display</a>
+            </p>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="js/sender.js"></script>
+</body>
+</html>
+
