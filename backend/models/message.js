@@ -8,15 +8,60 @@ const DB_PATH = path.join(__dirname, '../../data/messages.db');
 const dataDir = path.dirname(DB_PATH);
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
+  // Ajustar permisos del directorio
+  try {
+    fs.chmodSync(dataDir, 0o755);
+  } catch (err) {
+    console.warn('No se pudieron ajustar permisos del directorio:', err.message);
+  }
 }
+
+// Función para ajustar permisos del archivo de base de datos
+function ensureDbPermissions() {
+  try {
+    if (fs.existsSync(DB_PATH)) {
+      // Intentar hacer el archivo escribible
+      fs.chmodSync(DB_PATH, 0o666);
+    } else {
+      // Si el archivo no existe, asegurar que el directorio es escribible
+      // SQLite lo creará automáticamente
+      try {
+        fs.accessSync(dataDir, fs.constants.W_OK);
+      } catch (err) {
+        console.error('El directorio de datos no es escribible:', dataDir);
+        throw new Error('No se puede escribir en el directorio de datos');
+      }
+    }
+  } catch (err) {
+    console.warn('No se pudieron ajustar permisos del archivo de base de datos:', err.message);
+  }
+}
+
 
 class MessageModel {
   constructor() {
-    this.db = new sqlite3.Database(DB_PATH, (err) => {
+    // Ajustar permisos antes de abrir la base de datos
+    ensureDbPermissions();
+    
+    // Intentar abrir la base de datos con modo de lectura/escritura
+    this.db = new sqlite3.Database(DB_PATH, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, (err) => {
       if (err) {
         console.error('Error al abrir la base de datos:', err.message);
+        console.error('Ruta de la base de datos:', DB_PATH);
+        console.error('Directorio existe:', fs.existsSync(dataDir));
+        console.error('Directorio es escribible:', fs.existsSync(dataDir) ? 'verificando...' : 'no existe');
+        
+        // Intentar verificar permisos
+        try {
+          const stats = fs.statSync(dataDir);
+          console.error('Permisos del directorio:', stats.mode.toString(8));
+        } catch (statErr) {
+          console.error('No se pueden leer estadísticas del directorio:', statErr.message);
+        }
       } else {
         console.log('Conectado a la base de datos SQLite');
+        // Ajustar permisos después de crear/abrir
+        ensureDbPermissions();
         this.initTable();
       }
     });

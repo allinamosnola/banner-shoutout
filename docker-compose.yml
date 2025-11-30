@@ -1,17 +1,14 @@
 services:
   app:
-#    image: allinamosnola/moon-one:latest
-    build:
+    # image: allinamosnola/moon-one:latest  # Descomenta y actualiza esta línea
+    build:  # Comenta o elimina la sección build
       context: .
       dockerfile: Dockerfile
-    container_name: banner-shoutout
-    command: ["node", "backend/server.js"]
+    container_name: moon-one
     ports:
       - "3000:3000"
     volumes:
-      - ./backend:/app/backend
-      - ./frontend:/app/frontend
-      - ./data:/app/data
+      - ./data:/app/data  # Solo montar el volumen de datos
     environment:
       - NODE_ENV=production
       - PORT=3000
@@ -22,8 +19,3 @@ services:
 networks:
   app-network:
     driver: bridge
-
-volumes:
-  data:
-    driver: local
-
