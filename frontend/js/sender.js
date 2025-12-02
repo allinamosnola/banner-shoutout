@@ -12,6 +12,12 @@ const toRoomSelect = document.getElementById('toRoomSelect');
 
 let currentFromRoomId = null;
 let rooms = [];
+let pendingMessageConfirmation = false;
+let redirectTimeout = null;
+let safetyTimeout = null;
+
+// Clave para localStorage (misma que en receiver.js)
+const LAST_SELECTED_ROOM_KEY = 'lastSelectedRoom';
 
 // Actualizar estado de conexión
 function updateConnectionStatus(connected) {
@@ -107,11 +113,30 @@ function populateRoomSelects() {
     toRoomSelect.appendChild(option2);
   });
   
-  // Seleccionar primera habitación por defecto si existe
+  // Seleccionar habitación desde localStorage o primera por defecto
   if (rooms.length > 0) {
-    fromRoomSelect.value = rooms[0].id;
-    currentFromRoomId = parseInt(rooms[0].id);
+    const lastSelectedRoom = localStorage.getItem(LAST_SELECTED_ROOM_KEY);
+    let selectedRoomId = null;
+    
+    // Si hay una habitación guardada y existe en la lista, usarla
+    if (lastSelectedRoom && lastSelectedRoom !== 'all') {
+      const roomExists = rooms.some(room => room.id.toString() === lastSelectedRoom);
+      if (roomExists) {
+        selectedRoomId = lastSelectedRoom;
+      }
+    }
+    
+    // Si no hay habitación guardada o no existe, usar la primera
+    if (!selectedRoomId) {
+      selectedRoomId = rooms[0].id;
+    }
+    
+    fromRoomSelect.value = selectedRoomId;
+    currentFromRoomId = parseInt(selectedRoomId);
     socket.emit('join-room', { roomId: currentFromRoomId });
+    
+    // Seleccionar "Todas las habitaciones" por defecto en el selector de destino
+    toRoomSelect.value = 'all';
   }
 }
 
@@ -120,6 +145,8 @@ fromRoomSelect.addEventListener('change', (e) => {
   const roomId = parseInt(e.target.value);
   if (roomId && !isNaN(roomId)) {
     currentFromRoomId = roomId;
+    // Guardar en localStorage
+    localStorage.setItem(LAST_SELECTED_ROOM_KEY, roomId.toString());
     socket.emit('join-room', { roomId: roomId });
     showNotification(`Conectado a ${fromRoomSelect.options[fromRoomSelect.selectedIndex].text}`);
   }
@@ -140,6 +167,18 @@ socket.on('disconnect', () => {
 
 socket.on('error', (data) => {
   console.error('Error:', data.message);
+  // Si hay un mensaje pendiente, cancelar la redirección
+  if (pendingMessageConfirmation) {
+    pendingMessageConfirmation = false;
+    if (redirectTimeout) {
+      clearTimeout(redirectTimeout);
+      redirectTimeout = null;
+    }
+    if (safetyTimeout) {
+      clearTimeout(safetyTimeout);
+      safetyTimeout = null;
+    }
+  }
   alert('Error: ' + data.message);
 });
 
@@ -147,11 +186,37 @@ socket.on('message', (data) => {
   console.log('Mensaje recibido:', data.text);
   // Opcional: mostrar confirmación visual
   showNotification(`Mensaje enviado: "${data.text}"`);
+  
+  // Si hay un mensaje pendiente de confirmación, redirigir después de 2 segundos
+  if (pendingMessageConfirmation) {
+    pendingMessageConfirmation = false;
+    // Limpiar timeout de seguridad
+    if (safetyTimeout) {
+      clearTimeout(safetyTimeout);
+      safetyTimeout = null;
+    }
+    redirectTimeout = setTimeout(() => {
+      window.location.href = '/display';
+    }, 2000);
+  }
 });
 
 socket.on('message-sent-to-all', (data) => {
   console.log('Mensaje enviado a todas las habitaciones:', data.text);
   showNotification(`✅ Mensaje enviado a TODAS las habitaciones: "${data.text}"`);
+  
+  // Si hay un mensaje pendiente de confirmación, redirigir después de 2 segundos
+  if (pendingMessageConfirmation) {
+    pendingMessageConfirmation = false;
+    // Limpiar timeout de seguridad
+    if (safetyTimeout) {
+      clearTimeout(safetyTimeout);
+      safetyTimeout = null;
+    }
+    redirectTimeout = setTimeout(() => {
+      window.location.href = '/display';
+    }, 2000);
+  }
 });
 
 // Función para enviar mensaje
@@ -177,6 +242,30 @@ function sendMessage(text) {
     return;
   }
 
+  // Cancelar cualquier redirección pendiente
+  if (redirectTimeout) {
+    clearTimeout(redirectTimeout);
+    redirectTimeout = null;
+  }
+  
+  // Limpiar timeout de seguridad anterior si existe
+  if (safetyTimeout) {
+    clearTimeout(safetyTimeout);
+    safetyTimeout = null;
+  }
+  
+  // Marcar que hay un mensaje pendiente de confirmación
+  pendingMessageConfirmation = true;
+  
+  // Timeout de seguridad: si no hay confirmación en 10 segundos, cancelar
+  safetyTimeout = setTimeout(() => {
+    if (pendingMessageConfirmation) {
+      pendingMessageConfirmation = false;
+      console.warn('Timeout: No se recibió confirmación del mensaje');
+      showNotification('No se recibió confirmación del mensaje. Por favor intenta de nuevo.');
+    }
+  }, 10000);
+
   // Verificar si se envía a todas las habitaciones
   if (toRoomValue === 'all') {
     socket.emit('send-message-to-all', { 
@@ -187,6 +276,11 @@ function sendMessage(text) {
     const toRoomId = parseInt(toRoomValue);
     if (isNaN(toRoomId)) {
       alert('Por favor selecciona una habitación destino válida');
+      pendingMessageConfirmation = false;
+      if (safetyTimeout) {
+        clearTimeout(safetyTimeout);
+        safetyTimeout = null;
+      }
       return;
     }
     

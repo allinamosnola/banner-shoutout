@@ -86,6 +86,16 @@ module.exports = (messageModel) => {
     });
   });
 
+  // Limpiar mensajes de habitaciones huérfanas (habitaciones que no están en la tabla rooms)
+  router.post('/cleanup-orphaned', (req, res) => {
+    messageModel.cleanupOrphanedMessages((err, result) => {
+      if (err) {
+        return res.status(500).json({ error: 'Error al limpiar mensajes huérfanos' });
+      }
+      res.json({ message: 'Limpieza completada', deletedCount: result.deletedCount });
+    });
+  });
+
   return router;
 };
 

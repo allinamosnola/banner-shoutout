@@ -348,6 +348,7 @@ body.display-mode {
     margin-bottom: 15px;
     padding-bottom: 10px;
     border-bottom: 2px solid var(--border-color);
+    flex-direction: column;
 }
 
 .room-label {
@@ -399,6 +400,35 @@ body.display-mode {
 
 .display-footer {
     margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+}
+
+.send-message-btn {
+    display: inline-block;
+    padding: 14px 28px;
+    font-size: 1rem;
+    font-weight: 600;
+    background-color: rgba(255, 255, 255, 0.2);
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-radius: 8px;
+    text-decoration: none;
+    transition: all 0.3s ease;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.send-message-btn:hover {
+    background-color: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.8);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.send-message-btn:active {
+    transform: translateY(0);
 }
 
 .footer-text {
@@ -492,6 +522,13 @@ body.display-mode {
 
     .message-text {
         font-size: 1.5rem;
+    }
+
+    .send-message-btn {
+        width: 100%;
+        max-width: 300px;
+        padding: 12px 24px;
+        font-size: 0.95rem;
     }
 }
 

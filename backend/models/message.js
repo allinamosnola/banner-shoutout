@@ -241,13 +241,24 @@ class MessageModel {
   }
 
   createDefaultRooms() {
-    const defaultRooms = ['Habitación 1', 'Habitación 2', 'Habitación 3'];
-    defaultRooms.forEach(roomName => {
-      this.db.run('INSERT OR IGNORE INTO rooms (name) VALUES (?)', [roomName], (err) => {
-        if (err) {
-          console.error(`Error al crear habitación ${roomName}:`, err.message);
-        }
-      });
+    // Verificar si ya existen habitaciones
+    this.db.get('SELECT COUNT(*) as count FROM rooms', [], (err, row) => {
+      if (err) {
+        console.error('Error al verificar habitaciones:', err.message);
+        return;
+      }
+      
+      // Solo crear habitaciones por defecto si no hay ninguna habitación existente
+      if (row.count === 0) {
+        const defaultRooms = ['Habitación 1', 'Habitación 2', 'Habitación 3'];
+        defaultRooms.forEach(roomName => {
+          this.db.run('INSERT INTO rooms (name) VALUES (?)', [roomName], (err) => {
+            if (err) {
+              console.error(`Error al crear habitación ${roomName}:`, err.message);
+            }
+          });
+        });
+      }
     });
   }
 
@@ -413,6 +424,21 @@ class MessageModel {
         return callback(err);
       }
       callback(null);
+    });
+  }
+
+  // Limpiar mensajes de habitaciones que no existen en la tabla rooms
+  cleanupOrphanedMessages(callback) {
+    const sql = `
+      DELETE FROM messages 
+      WHERE room_id NOT IN (SELECT id FROM rooms) 
+         OR from_room_id NOT IN (SELECT id FROM rooms)
+    `;
+    this.db.run(sql, [], function(err) {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { deletedCount: this.changes });
     });
   }
 

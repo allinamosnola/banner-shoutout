@@ -119,6 +119,9 @@ io.on('connection', (socket) => {
                 created_at: new Date().toISOString()
               };
 
+              // Confirmar al remitente que el mensaje se envió correctamente
+              socket.emit('message', messageData);
+              
               // Emitir a la habitación destino
               io.to(`room-${room_id}`).emit('message', messageData);
               
@@ -139,6 +142,9 @@ io.on('connection', (socket) => {
             created_at: fullMessage.created_at
           };
 
+          // Confirmar al remitente que el mensaje se envió correctamente
+          socket.emit('message', messageData);
+          
           // Emitir a la habitación destino
           io.to(`room-${room_id}`).emit('message', messageData);
           
@@ -179,9 +185,20 @@ io.on('connection', (socket) => {
       rooms.forEach((room) => {
         messageModel.createMessage(text.trim(), room.id, fromRoomId, (err, message) => {
           if (err) {
+            completed++;
             if (!hasError) {
               hasError = true;
               socket.emit('error', { message: 'Error al guardar algunos mensajes' });
+            }
+            // Si todos los mensajes fallaron, no confirmar
+            if (completed === rooms.length && allMessages.length === 0) {
+              return;
+            }
+            // Si todos los mensajes se procesaron pero algunos fallaron
+            if (completed === rooms.length && allMessages.length > 0) {
+              allMessages.forEach(msgData => {
+                io.emit('room-message', msgData);
+              });
             }
             return;
           }
@@ -207,22 +224,28 @@ io.on('connection', (socket) => {
               
               // Cuando todos los mensajes estén creados, emitir a todas las habitaciones
               if (completed === rooms.length) {
-                // Emitir todos los mensajes a todas las habitaciones para que vean los mensajes entre sí
-                allMessages.forEach(msgData => {
-                  io.emit('room-message', msgData);
-                });
-                
-                // Confirmar al remitente que el mensaje se envió a todas las habitaciones
-                socket.emit('message-sent-to-all', { text: text.trim() });
-                
-                console.log(`Mensaje de "${fromRoom ? fromRoom.name : fromRoomId}" a TODAS las habitaciones: "${text.trim()}"`);
+                // Solo confirmar si al menos un mensaje se envió correctamente
+                if (allMessages.length > 0) {
+                  // Emitir todos los mensajes a todas las habitaciones para que vean los mensajes entre sí
+                  allMessages.forEach(msgData => {
+                    io.emit('room-message', msgData);
+                  });
+                  
+                  // Confirmar al remitente que el mensaje se envió a todas las habitaciones
+                  socket.emit('message-sent-to-all', { text: text.trim() });
+                  
+                  console.log(`Mensaje de "${fromRoom ? fromRoom.name : fromRoomId}" a TODAS las habitaciones: "${text.trim()}"`);
+                }
               }
             } else {
               completed++;
+              // Si todos los mensajes se procesaron pero algunos fallaron
               if (completed === rooms.length && allMessages.length > 0) {
                 allMessages.forEach(msgData => {
                   io.emit('room-message', msgData);
                 });
+                // Confirmar solo si hubo al menos un mensaje exitoso
+                socket.emit('message-sent-to-all', { text: text.trim() });
               }
             }
           });

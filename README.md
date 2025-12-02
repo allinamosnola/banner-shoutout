@@ -20,6 +20,37 @@ Aplicación web que permite enviar mensajes desde un dispositivo y mostrarlos en
 - Docker y Docker Compose instalados
 - Conexión a red local (WiFi/LAN)
 
+## Plug & Play
+
+Crea un directorio y copia el archivo docker-compose.yml
+
+```yaml
+services:
+  app:
+    image: allinamosnola/banner-shoutout:latest
+    container_name: banner-shoutout
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data  # Solo montar el volumen de datos
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+    restart: unless-stopped
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+```
+Levantamos el servicio con:
+```bash
+docker compose up -d
+````
+
+¡Listo! Puedes comenzar a enviar avisos entre dispositivos.
+
 ## Instalación
 
 ### 1. Clonar o descargar el proyecto

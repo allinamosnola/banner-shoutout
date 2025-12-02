@@ -11,6 +11,9 @@ let rooms = [];
 let activeMessages = [];
 let currentFilterRoom = 'all';
 
+// Clave para localStorage
+const LAST_SELECTED_ROOM_KEY = 'lastSelectedRoom';
+
 // Actualizar estado de conexión
 function updateConnectionStatus(connected) {
   if (connected) {
@@ -24,8 +27,27 @@ function updateConnectionStatus(connected) {
   }
 }
 
+// Limpiar mensajes de habitaciones huérfanas
+function cleanupOrphanedMessages() {
+  fetch('/api/messages/cleanup-orphaned', {
+    method: 'POST'
+  })
+    .then(response => response.json())
+    .then(data => {
+      if (data.deletedCount > 0) {
+        console.log(`Se eliminaron ${data.deletedCount} mensajes de habitaciones huérfanas`);
+      }
+    })
+    .catch(err => {
+      console.error('Error al limpiar mensajes huérfanos:', err);
+    });
+}
+
 // Cargar habitaciones
 function loadRooms() {
+  // Primero limpiar mensajes huérfanos
+  cleanupOrphanedMessages();
+  
   fetch('/api/messages/rooms')
     .then(response => response.json())
     .then(data => {
@@ -49,6 +71,71 @@ function populateRoomSelector() {
     option.textContent = room.name;
     displayRoomSelect.appendChild(option);
   });
+  
+  // Restaurar última habitación seleccionada desde localStorage
+  const lastSelectedRoom = localStorage.getItem(LAST_SELECTED_ROOM_KEY);
+  if (lastSelectedRoom) {
+    // Verificar que la habitación aún existe en la lista
+    const roomExists = rooms.some(room => room.id.toString() === lastSelectedRoom) || lastSelectedRoom === 'all';
+    if (roomExists) {
+      displayRoomSelect.value = lastSelectedRoom;
+      currentFilterRoom = lastSelectedRoom;
+      displayMessages();
+    }
+  }
+}
+
+// Formatear fecha/hora a hora local del dispositivo
+function formatLocalTime(dateString) {
+  if (!dateString) return '';
+  
+  try {
+    let date;
+    
+    // SQLite CURRENT_TIMESTAMP almacena en formato UTC pero lo devuelve como "YYYY-MM-DD HH:MM:SS"
+    // Necesitamos interpretarlo como UTC y luego convertir a hora local
+    if (typeof dateString === 'string') {
+      // Formato SQLite: "YYYY-MM-DD HH:MM:SS" (SQLite almacena en UTC)
+      if (dateString.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)) {
+        // Interpretar como UTC y convertir a hora local
+        // Agregar 'Z' al final para indicar UTC
+        date = new Date(dateString.replace(' ', 'T') + 'Z');
+      } 
+      // Formato ISO con 'Z' (UTC): "YYYY-MM-DDTHH:MM:SS.sssZ"
+      else if (dateString.includes('T') && dateString.endsWith('Z')) {
+        // Ya es UTC, JavaScript lo convertirá automáticamente a hora local
+        date = new Date(dateString);
+      }
+      // Formato ISO sin 'Z': "YYYY-MM-DDTHH:MM:SS"
+      else if (dateString.includes('T')) {
+        // Si no tiene 'Z', podría ser hora local o UTC
+        // Intentar parsear y luego usar toLocaleString para asegurar hora local
+        date = new Date(dateString);
+      }
+      // Otro formato, intentar parsear normalmente
+      else {
+        date = new Date(dateString);
+      }
+    } else {
+      date = new Date(dateString);
+    }
+    
+    // Verificar si la fecha es válida
+    if (isNaN(date.getTime())) {
+      console.warn('Fecha inválida:', dateString);
+      return dateString;
+    }
+    
+    // Usar toLocaleTimeString para garantizar hora local correcta
+    // O usar getHours/getMinutes/getSeconds que siempre devuelven hora local
+    const localHours = date.getHours().toString().padStart(2, '0');
+    const localMinutes = date.getMinutes().toString().padStart(2, '0');
+    
+    return `${localHours}:${localMinutes}`;
+  } catch (error) {
+    console.error('Error al formatear fecha:', error, dateString);
+    return dateString;
+  }
 }
 
 // Mostrar mensajes activos
@@ -62,6 +149,13 @@ function displayMessages() {
     messagesToShow = activeMessages.filter(msg => 
       msg.room_id === parseInt(currentFilterRoom) || 
       msg.from_room_id === parseInt(currentFilterRoom)
+    );
+  } else {
+    // Cuando se muestra "Todas las habitaciones", solo mostrar mensajes de habitaciones configuradas
+    const configuredRoomIds = rooms.map(room => room.id);
+    messagesToShow = activeMessages.filter(msg => 
+      configuredRoomIds.includes(msg.room_id) && 
+      configuredRoomIds.includes(msg.from_room_id)
     );
   }
   
@@ -95,28 +189,26 @@ function displayMessages() {
     
     const roomName = latestMessage.room_name || `Habitación ${roomId}`;
     const fromRoomName = latestMessage.from_room_name || `Habitación ${latestMessage.from_room_id}`;
+    const localTime = formatLocalTime(latestMessage.created_at);
     
     messageDiv.innerHTML = `
       <div class="message-header">
-        <span class="room-label">${roomName}</span>
-        <span class="from-label">de ${fromRoomName}</span>
+        <span class="from-label">De ${fromRoomName}</span>
+        <span class="room-label">Para ${roomName}</span>
+        <span class="time-label">${localTime}</span>
       </div>
       <div class="message-content">
         <p class="message-text">${latestMessage.text}</p>
-      </div>
-    `;
-    
+      </div>`;
     messagesContainer.appendChild(messageDiv);
-    
-    setTimeout(() => {
-      messageDiv.classList.remove('fade-in');
-    }, 500);
   });
 }
 
 // Event listener para el selector de habitación
 displayRoomSelect.addEventListener('change', (e) => {
   currentFilterRoom = e.target.value;
+  // Guardar en localStorage
+  localStorage.setItem(LAST_SELECTED_ROOM_KEY, currentFilterRoom);
   displayMessages();
 });
 
