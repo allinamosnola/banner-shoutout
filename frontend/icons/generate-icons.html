@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Generar Iconos PNG</title>
+</head>
+<body>
+    <h1>Generador de Iconos PNG para PWA</h1>
+    <p>Abre la consola del navegador y ejecuta el código JavaScript para generar los iconos.</p>
+    <canvas id="canvas" style="display: none;"></canvas>
+    <div id="downloads"></div>
+    
+    <script>
+        function generateIcon(size, filename) {
+            const canvas = document.getElementById('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            
+            // Fondo azul
+            ctx.fillStyle = '#4a90e2';
+            ctx.fillRect(0, 0, size, size);
+            
+            // Círculo blanco
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, size * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Círculo azul interno
+            ctx.fillStyle = '#4a90e2';
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, size * 0.23, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Texto "BS"
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${size * 0.23}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('BS', size/2, size/2);
+            
+            // Descargar
+            canvas.toBlob((blob) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                a.click();
+                URL.revokeObjectURL(url);
+            }, 'image/png');
+        }
+        
+        // Generar todos los iconos
+        setTimeout(() => {
+            console.log('Generando iconos...');
+            generateIcon(192, 'icon-192x192.png');
+            setTimeout(() => generateIcon(512, 'icon-512x512.png'), 500);
+            setTimeout(() => generateIcon(180, 'icon-180x180.png'), 1000);
+            setTimeout(() => generateIcon(32, 'favicon-32x32.png'), 1500);
+            setTimeout(() => {
+                console.log('¡Iconos generados! Revisa tus descargas.');
+                document.getElementById('downloads').innerHTML = '<p style="color: green;">✓ Iconos generados. Revisa tu carpeta de descargas y muévelos a la carpeta icons/</p>';
+            }, 2000);
+        }, 1000);
+    </script>
+</body>
+</html>
+
