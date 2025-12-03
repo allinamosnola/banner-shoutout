@@ -332,3 +332,42 @@ function showNotification(message) {
 // Estado inicial
 updateConnectionStatus(false);
 
+// Registrar Service Worker para PWA
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then((registration) => {
+        console.log('Service Worker registrado exitosamente:', registration.scope);
+        
+        // Manejar actualizaciones del service worker
+        registration.addEventListener('updatefound', () => {
+          const newWorker = registration.installing;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              // Nueva versión disponible
+              console.log('Nueva versión del Service Worker disponible');
+            }
+          });
+        });
+      })
+      .catch((error) => {
+        console.error('Error al registrar Service Worker:', error);
+      });
+  });
+  
+  // Manejar evento de instalación PWA
+  let deferredPrompt;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    console.log('PWA lista para instalar');
+    // Opcional: mostrar botón de instalación
+  });
+  
+  // Detectar si la app está instalada
+  window.addEventListener('appinstalled', () => {
+    console.log('PWA instalada exitosamente');
+    deferredPrompt = null;
+  });
+}
+

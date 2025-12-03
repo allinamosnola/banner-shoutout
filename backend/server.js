@@ -26,6 +26,18 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../frontend')));
 
+// Rutas PWA - Headers específicos para manifest y service worker
+app.get('/manifest.json', (req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.sendFile(path.join(__dirname, '../frontend/manifest.json'));
+});
+
+app.get('/sw.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.sendFile(path.join(__dirname, '../frontend/sw.js'));
+});
+
 // Rutas API
 app.use('/api/messages', messageRoutes(messageModel));
 app.use('/api/admin', adminRoutes(messageModel));
